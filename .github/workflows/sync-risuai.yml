@@ -1,0 +1,38 @@
+name: Sync official RisuAI
+
+on:
+  schedule:
+    - cron: "23 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.repository == 'jung910/RisuAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge official main without overwriting conflicts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/kwaroran/RisuAI.git refs/heads/main
+          upstream=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "Already up to date"
+            exit 0
+          fi
+          if ! git diff --quiet HEAD..."$upstream" -- .github/workflows; then
+            echo "::error::Review upstream workflow changes manually before syncing"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-edit "$upstream"
+          git push origin HEAD:refs/heads/main
